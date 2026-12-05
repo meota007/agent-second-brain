@@ -120,3 +120,22 @@ def test_get_session_refuses_without_persona(tmp_path):
     s = _settings(tmp_path, persona=False)
     with pytest.raises(RuntimeError, match="persona"):
         rt.get_session(s)
+
+
+def test_custom_vault_outside_project_uses_package_persona(tmp_path):
+    """A bind-mounted vault lives outside the code tree, so vault_path.parent
+    is not the project root. The persona must still resolve from the package
+    root (where deploy/ lives), not from <vault>/../deploy."""
+    rt.reset()
+    s = Settings(
+        telegram_bot_token="t",
+        deepgram_api_key="d",
+        vault_path=tmp_path / "syncthing" / "obsidian" / "vault",
+        runtime_dir=tmp_path / "rt",
+        agent_engine="opencode",
+        _env_file=None,
+    )
+    sess = rt.get_session(s)
+    assert sess.work_dir == (
+        tmp_path / "syncthing" / "obsidian" / "vault"
+    ).resolve()

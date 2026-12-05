@@ -52,6 +52,14 @@ def _build_session(
     settings: Settings, *, session_name: str, runtime_dir: Path
 ) -> Session:
     project_root = settings.vault_path.parent
+    # A custom/bind-mounted vault lives outside the code tree (e.g.
+    # /opt/syncthing/obsidian/vault), so vault_path.parent is NOT /app. Keep
+    # upstream's sibling-deploy layout when it exists; otherwise resolve the
+    # package root (the directory containing src/ and deploy/).
+    if not (project_root / "deploy" / "brain-system.md").exists() and not (
+        project_root / "deploy" / "brain-system-opencode.md"
+    ).exists():
+        project_root = Path(__file__).resolve().parents[3]
     if settings.agent_engine == "opencode":
         persona = project_root / "deploy" / "brain-system-opencode.md"
         # Same boot assertion as the Claude engine: an OpenCode brain without

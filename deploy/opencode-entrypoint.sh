@@ -102,4 +102,4 @@ if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${DEEPGRAM_API_KEY:-}" ]; then
   exec sleep infinity
 fi
 
-exec uv run python -m d_brain
+exec uv run --no-sync python -m d_brain
