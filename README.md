@@ -185,6 +185,7 @@ Este repositório é uma **cópia pública** do upstream, não um fork vinculado
 - **Motor OpenCode:** `AGENT_ENGINE=opencode`, `src/d_brain/services/opencode_session.py`, `opencode_parse.py`, a persona `deploy/brain-system-opencode.md`, as regras `deploy/opencode-workspace.md` e o switch em `runtime.py`. O caminho Claude/upstream deve continuar sendo o default quando `AGENT_ENGINE=claude`.
 - **Vault custom/bind mount:** seed com `cp -an`, limpeza de `session.id` (main e cron) quando `VAULT_PATH` muda e fallback da persona para o package root quando o vault está fora da árvore do projeto (`runtime.py`).
 - **STT:** `STT_PROVIDER=deepgram|elevenlabs`, `STT_LANGUAGE`, `ElevenLabsTranscriber` e a factory em `transcription.py`. O Deepgram não pode voltar a ter `language="ru"` fixo.
+- **UI pt-BR + fila durável:** textos/handlers em português e `src/d_brain/services/pending.py` (fila durável para turnos de manutenção). Preservar em `bot/handlers/*`, `formatters.py`, `keyboards.py`, `chat_session.py`, `cron_runner.py`, `watchdog.py`, `processor.py` e `doctor.py`.
 - **Imagem/entrypoint:** `Dockerfile` com Node + `opencode-ai`; `deploy/opencode-entrypoint.sh` com checagem do provider de STT, config do OpenCode, seed do vault e `uv run --no-sync`.
 - **ENV do fork:** `AGENT_ENGINE=opencode`, `OPENCODE_MODEL`, `STT_PROVIDER`, `STT_LANGUAGE`, `DEEPGRAM_API_KEY`/`ELEVENLABS_API_KEY`, `ELEVENLABS_STT_MODEL`. As chaves ficam no Easypanel/secrets, nunca no repositório.
 - **CI:** `.github/workflows/test.yml` foi removido de propósito (o token não tinha escopo `workflow`). Se for restaurar, rode `gh auth refresh -s workflow` ou use um PAT com esse escopo.
@@ -197,6 +198,8 @@ Este repositório é uma **cópia pública** do upstream, não um fork vinculado
 - `src/d_brain/bot/handlers/chat.py` — factory do transcriber.
 - `src/d_brain/services/transcription.py` — Deepgram com idioma configurável + ElevenLabs.
 - `src/d_brain/services/doctor.py` — checagem do ENV por provider.
+- `src/d_brain/bot/formatters.py`, `src/d_brain/bot/handlers/*`, `src/d_brain/bot/keyboards.py` — UI pt-BR.
+- `src/d_brain/services/pending.py`, `chat_session.py`, `cron_runner.py`, `watchdog.py` — fila durável/turnos de manutenção.
 - `Dockerfile`, `deploy/opencode-entrypoint.sh`, `.env.example`, esta seção do README.
 - Upstream que pode afetar o fork: `processor.py`, `claude_session.py`, `tmux_parse.py`, `cron_*`, prompts fixos (alguns em russo) e testes.
 
@@ -255,6 +258,7 @@ Este repositório é uma **cópia pública** do upstream, não um fork vinculado
 - [ ] `AGENT_ENGINE=opencode` ainda sobe `OpenCodeSession` e o caminho Claude continua intacto.
 - [ ] O fallback de persona para vault customizado em `runtime.py` continua.
 - [ ] `STT_PROVIDER`/`STT_LANGUAGE` e a factory Deepgram/ElevenLabs continuam; sem `language="ru"` fixo.
+- [ ] A UI pt-BR e a fila durável (`pending.py`, handlers, formatters, keyboards) continuam.
 - [ ] `deploy/opencode-entrypoint.sh` continua checando a chave do provider selecionado.
 - [ ] Testes passam e a imagem builda.
 - [ ] Nenhum segredo, `.env`, vault ou estado (`~/.dbrain`, `~/.local/share/opencode`) entrou no diff.
