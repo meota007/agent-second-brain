@@ -6,7 +6,7 @@ from aiogram.types import Message
 router = Router(name="buttons")
 
 
-@router.message(F.text == "📊 Статус")
+@router.message(F.text == "📊 Status")
 async def btn_status(message: Message) -> None:
     """Handle Status button."""
     from d_brain.bot.handlers.commands import cmd_status
@@ -14,7 +14,7 @@ async def btn_status(message: Message) -> None:
     await cmd_status(message)
 
 
-@router.message(F.text == "⚙️ Обработать")
+@router.message(F.text == "⚙️ Processar")
 async def btn_process(message: Message) -> None:
     """Handle Process button."""
     from d_brain.bot.handlers.process import cmd_process
@@ -22,7 +22,7 @@ async def btn_process(message: Message) -> None:
     await cmd_process(message)
 
 
-@router.message(F.text == "❓ Помощь")
+@router.message(F.text == "❓ Ajuda")
 async def btn_help(message: Message) -> None:
     """Handle Help button."""
     from d_brain.bot.handlers.commands import cmd_help

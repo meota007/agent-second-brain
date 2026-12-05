@@ -168,7 +168,7 @@ def format_process_report(report: dict[str, Any]) -> str:
     """
     if "error" in report:
         error_msg = html.escape(str(report["error"]))
-        return f"❌ <b>Ошибка:</b> {error_msg}"
+        return f"❌ <b>Erro:</b> {error_msg}"
 
     if "report" in report:
         raw_report = report["report"]
@@ -184,7 +184,7 @@ def format_process_report(report: dict[str, Any]) -> str:
         # Truncate if too long
         return truncate_html(sanitized, max_length=4096)
 
-    return "✅ <b>Обработка завершена</b>"
+    return "✅ <b>Processamento concluído</b>"
 
 
 def format_error(error: str) -> str:
@@ -196,7 +196,7 @@ def format_error(error: str) -> str:
     Returns:
         Formatted HTML error message
     """
-    return f"❌ <b>Ошибка:</b> {html.escape(error)}"
+    return f"❌ <b>Erro:</b> {html.escape(error)}"
 
 
 def format_empty_daily() -> str:
@@ -206,8 +206,8 @@ def format_empty_daily() -> str:
         Formatted HTML message
     """
     return (
-        "📭 <b>Нет записей для обработки</b>\n\n"
-        "<i>Добавьте голосовые сообщения или текст в течение дня</i>"
+        "📭 <b>Nenhuma nota para processar</b>\n\n"
+        "<i>Adicione áudios ou textos ao longo do dia</i>"
     )
 
 

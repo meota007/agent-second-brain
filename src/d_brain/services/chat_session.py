@@ -19,10 +19,10 @@ from d_brain.services.runtime import get_ask_lock, get_session
 logger = logging.getLogger(__name__)
 
 _STATUS_MESSAGES = {
-    "rate_limited": "⏳ Лимит подписки исчерпан. Вернусь, когда он обновится.",
-    "logged_out": "🔑 Нужен повторный вход. Админу: dbrain login.",
-    "timeout": "⌛ Превышено время ожидания ответа. Попробуй ещё раз.",
-    "error": "❌ Ошибка сессии. Попробуй позже.",
+    "rate_limited": "⏳ Limite da assinatura atingido. Volto quando renovar.",
+    "logged_out": "🔑 Precisa entrar de novo. Para o admin: dbrain login.",
+    "timeout": "⌛ Tempo de resposta esgotado. Tente de novo.",
+    "error": "❌ Erro na sessão. Tente mais tarde.",
 }
 
 
@@ -79,4 +79,4 @@ class ChatSessionManager:
         """Durable-state-first: clearing is the compaction; memory lives in
         files, so there is nothing to summarize into the session."""
         self._session.clear()
-        return "🧹 Сессия очищена (важные данные сохранены в файлах)."
+        return "🧹 Sessão limpa (os dados importantes continuam nos arquivos)."

@@ -114,6 +114,9 @@ async def run_bot(settings: Settings) -> None:
     cron_task = (
         asyncio.create_task(run_cron(settings, bot)) if settings.cron_enabled else None
     )
+    from d_brain.bot.handlers.chat import run_pending_queue
+
+    pending_task = asyncio.create_task(run_pending_queue(bot))
 
     logger.info("Starting bot polling...")
     try:
@@ -122,4 +125,5 @@ async def run_bot(settings: Settings) -> None:
         pinger.cancel()
         if cron_task is not None:
             cron_task.cancel()
+        pending_task.cancel()
         await bot.session.close()

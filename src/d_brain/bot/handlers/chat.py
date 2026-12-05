@@ -19,6 +19,7 @@ from aiogram.types import Message
 from d_brain.bot.formatters import send_response
 from d_brain.config import get_settings
 from d_brain.services.chat_session import ChatSessionManager
+from d_brain.services.pending import PendingQueue
 from d_brain.services.session import SessionStore
 from d_brain.services.storage import VaultStorage
 from d_brain.services.transcription import create_transcriber
@@ -40,6 +41,7 @@ _CONTROL = {"/clear", "/model"}
 _TUI_ONLY = {"/agents", "/config", "/login"}
 
 _manager: ChatSessionManager | None = None
+_pending: PendingQueue | None = None
 
 
 def classify_command(text: str) -> str:
@@ -54,7 +56,7 @@ def classify_command(text: str) -> str:
     return "turn"
 
 
-_STOP_WORDS = {"/stop", "stop", "стоп"}
+_STOP_WORDS = {"/stop", "stop", "стоп", "pare"}
 
 
 def classify_concurrent_input(text: str, turn_active: bool) -> str:
@@ -77,6 +79,14 @@ def _get_manager() -> ChatSessionManager:
     return _manager
 
 
+def _get_pending() -> PendingQueue:
+    """Lazy-init durable queue for text held back by a maintenance turn."""
+    global _pending  # noqa: PLW0603
+    if _pending is None:
+        _pending = PendingQueue(get_settings().runtime_dir)
+    return _pending
+
+
 async def _dispatch_text(bot: Bot, chat_id: int, user_id: int, text: str) -> None:
     """Route a text by behavior: control → fire-and-forget; tui → hint;
     normal turn (incl. /skill-name) → session via the marker path."""
@@ -84,14 +94,14 @@ async def _dispatch_text(bot: Bot, chat_id: int, user_id: int, text: str) -> Non
     if kind == "control":
         await _get_manager().send_control(text)
         await bot.send_message(
-            chat_id, f"⌨️ <code>{html.escape(text)}</code> отправлена в сессию."
+            chat_id, f"⌨️ <code>{html.escape(text)}</code> enviado para a sessão."
         )
         return
     if kind == "tui":
         await bot.send_message(
             chat_id,
-            "Эта команда открывает интерактивный интерфейс — доступно только "
-            "через <code>dbrain attach</code> на сервере.",
+            "Esse comando abre uma interface interativa — disponível apenas "
+            "via <code>dbrain attach</code> no servidor.",
         )
         return
 
@@ -99,20 +109,22 @@ async def _dispatch_text(bot: Bot, chat_id: int, user_id: int, text: str) -> Non
     mode = classify_concurrent_input(text, manager.is_turn_active())
     if mode == "interrupt":
         await manager.interrupt()
-        await bot.send_message(chat_id, "⏹ Останавливаю текущий ответ.")
+        await bot.send_message(chat_id, "⏹ Parando a resposta atual.")
         return
     if mode == "steer":
         if not manager.is_steerable_turn():
             # Maintenance turn (nightly pipeline / doctor / startup) holds
-            # the session — injecting user text would contaminate it.
+            # the session — injecting user text would contaminate it. Keep the
+            # message on disk and deliver it once the turn is over.
+            _get_pending().add(chat_id=chat_id, user_id=user_id, text=text)
             await bot.send_message(
                 chat_id,
-                "🔧 Идёт фоновое обслуживание — повтори сообщение через "
-                "пару минут, отвечу как освобожусь.",
+                "⏳ Guardei sua mensagem — estou em manutenção em segundo plano. "
+                "Respondo assim que terminar; não precisa reenviar.",
             )
             return
         await manager.steer(text)
-        await bot.send_message(chat_id, "↪️ Передал в текущую задачу.")
+        await bot.send_message(chat_id, "↪️ Enviei para a tarefa atual.")
         return
     await _process_and_reply(bot, chat_id, user_id, text)
 
@@ -138,18 +150,43 @@ async def _process_and_reply(bot: Bot, chat_id: int, user_id: int, prompt: str) 
                 logger.warning("Empty response after retry for user %d", user_id)
                 await bot.send_message(
                     chat_id,
-                    "Claude не ответил дважды. Повтори сообщение.",
+                    "O agente não respondeu duas vezes. Envie a mensagem de novo.",
                 )
 
     except Exception as e:
         logger.exception("Chat session error for user %d", user_id)
-        error_text = f"Error: {html.escape(str(e)[:200])}"
+        error_text = f"Erro: {html.escape(str(e)[:200])}"
         try:
             await bot.send_message(chat_id, error_text)
         except Exception:
             logger.exception("Failed to send error message")
     finally:
         typing_task.cancel()
+
+
+async def run_pending_queue(bot: Bot, poll_seconds: float = 10.0) -> None:
+    """Deliver messages queued during maintenance once the session frees up.
+
+    One item at a time, FIFO, and only when no turn (normal or maintenance)
+    is active — the same condition that lets a normal message through.
+    """
+    while True:
+        await asyncio.sleep(poll_seconds)
+        try:
+            queue = _get_pending()
+            item = queue.peek()
+            if item is None:
+                continue
+            if _get_manager().is_turn_active():
+                continue
+            await _process_and_reply(
+                bot, item["chat_id"], item["user_id"], item["text"]
+            )
+            queue.drop_first()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("pending queue drain failed")
 
 
 async def _typing_loop(bot: Bot, chat_id: int) -> None:
@@ -165,8 +202,8 @@ async def _typing_loop(bot: Bot, chat_id: int) -> None:
 # --- Media input (photo / document / video / audio / animation / video_note) ---
 
 UNSUPPORTED_REPLY = (
-    "Я принимаю голос, текст, фото и файлы. "
-    "Этот тип сообщения обработать не могу."
+    "Aceito áudio, texto, fotos e arquivos. "
+    "Esse tipo de mensagem eu não consigo tratar."
 )
 
 _MEDIA_EXTRACTORS = (
@@ -208,15 +245,15 @@ def forward_note(origin: Any) -> str:
         return ""
     user = getattr(origin, "sender_user", None)
     if user is not None:
-        return f"[переслано от: {user.full_name}]\n"
+        return f"[encaminhado de: {user.full_name}]\n"
     # MessageOriginChannel carries .chat, MessageOriginChat carries .sender_chat
     chat = getattr(origin, "chat", None) or getattr(origin, "sender_chat", None)
     if chat is not None:
-        return f"[переслано из: {chat.title}]\n"
+        return f"[encaminhado de: {chat.title}]\n"
     name = getattr(origin, "sender_user_name", None)
     if name:
-        return f"[переслано от: {name}]\n"
-    return "[переслано]\n"
+        return f"[encaminhado de: {name}]\n"
+    return "[encaminhado]\n"
 
 
 def build_media_prompt(
@@ -224,13 +261,13 @@ def build_media_prompt(
 ) -> str:
     """Prompt for the brain: it lives in the vault and can Read the file
     itself (images, PDFs, text) — we only hand it the path and context."""
-    name_part = f" (имя файла: {original_name})" if original_name else ""
-    caption_part = f"\nПодпись: {caption}" if caption else ""
+    name_part = f" (nome do arquivo: {original_name})" if original_name else ""
+    caption_part = f"\nLegenda: {caption}" if caption else ""
     return (
-        f"{fwd}Пользователь прислал {kind}: {rel_path}{name_part}{caption_part}\n"
-        "Прочитай файл (Read поддерживает изображения и PDF; для "
-        "видео/аудио опиши по подписи и контексту), сохрани суть в память "
-        "по правилам vault и кратко ответь, что сохранил."
+        f"{fwd}O usuário enviou {kind}: {rel_path}{name_part}{caption_part}\n"
+        "Leia o arquivo (Read suporta imagens e PDF; para "
+        "vídeo/áudio descreva pela legenda e pelo contexto), salve a essência "
+        "na memória pelas regras do vault e responda brevemente o que salvou."
     )
 
 
@@ -246,12 +283,12 @@ def build_album_prompt(items: list[dict[str, str]]) -> str:
     fwd = next((i["fwd"] for i in items if i["fwd"]), "")
     captions = [i["caption"] for i in items if i["caption"]]
     files = "\n".join(f"- {i['rel_path']} ({i['kind']})" for i in items)
-    caption_part = f"\nПодпись: {' / '.join(captions)}" if captions else ""
+    caption_part = f"\nLegenda: {' / '.join(captions)}" if captions else ""
     return (
-        f"{fwd}Пользователь прислал альбом из {len(items)} файлов:\n"
+        f"{fwd}O usuário enviou um álbum com {len(items)} arquivos:\n"
         f"{files}{caption_part}\n"
-        "Прочитай файлы (Read поддерживает изображения и PDF), сохрани суть "
-        "в память по правилам vault одной записью и кратко ответь."
+        "Leia os arquivos (Read suporta imagens e PDF), salve a essência "
+        "na memória pelas regras do vault em uma única entrada e responda brevemente."
     )
 
 
@@ -289,17 +326,17 @@ async def handle_chat_voice(message: Message, bot: Bot) -> None:
         transcriber = create_transcriber(settings)
         file = await bot.get_file(message.voice.file_id)
         if not file.file_path:
-            await message.answer("Failed to download voice")
+            await message.answer("Não consegui baixar o áudio.")
             return
 
         file_bytes = await bot.download_file(file.file_path)
         if not file_bytes:
-            await message.answer("Failed to download voice")
+            await message.answer("Não consegui baixar o áudio.")
             return
 
         transcript = await transcriber.transcribe(file_bytes.read())
         if not transcript:
-            await message.answer("Could not transcribe audio")
+            await message.answer("Não consegui transcrever o áudio.")
             return
 
         # Safety net: save to daily
@@ -323,7 +360,7 @@ async def handle_chat_voice(message: Message, bot: Bot) -> None:
     except Exception as e:
         logger.exception("Error processing voice in chat")
         try:
-            await message.answer(f"Error: {html.escape(str(e)[:200])}")
+            await message.answer(f"Erro: {html.escape(str(e)[:200])}")
         except Exception:
             logger.exception("Failed to send voice error message")
 
@@ -385,11 +422,11 @@ async def handle_chat_media(message: Message, bot: Bot) -> None:
     try:
         file = await bot.get_file(file_id)
         if not file.file_path:
-            await message.answer("Не удалось скачать файл.")
+            await message.answer("Não consegui baixar o arquivo.")
             return
         file_bytes = await bot.download_file(file.file_path)
         if not file_bytes:
-            await message.answer("Не удалось скачать файл.")
+            await message.answer("Não consegui baixar o arquivo.")
             return
 
         rel_path = storage.save_attachment(
@@ -440,17 +477,17 @@ async def handle_chat_media(message: Message, bot: Bot) -> None:
         # Bot API can't hand us files >20MB — keep the librarian promise:
         # the fact and the caption still land in daily.
         if "too big" in str(e).lower():
-            note = f"{fwd}(файл >20MB — Telegram не отдаёт его ботам)"
+            note = f"{fwd}(arquivo >20 MB — o Telegram não entrega para bots)"
             if caption:
                 note += f"\n\n{caption}"
             storage.append_to_daily(note, timestamp, f"[{kind}]")
             await message.answer(
-                "Файл больше 20 МБ — Telegram не отдаёт такие ботам. "
-                "Подпись сохранил; перешли файл иначе (ссылкой/частями)."
+                "O arquivo tem mais de 20 MB — o Telegram não entrega para bots. "
+                "Salvei a legenda; envie o arquivo de outra forma (link ou partes)."
             )
             return
         try:
-            await message.answer(f"Error: {html.escape(str(e)[:200])}")
+            await message.answer(f"Erro: {html.escape(str(e)[:200])}")
         except Exception:
             logger.exception("Failed to send media error message")
 

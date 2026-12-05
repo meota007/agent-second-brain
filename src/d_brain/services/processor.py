@@ -18,12 +18,12 @@ logger = logging.getLogger(__name__)
 
 # User-facing messages for non-ok session outcomes (Telegram HTML).
 _STATUS_MESSAGES = {
-    "rate_limited": "⏳ <b>Лимит подписки исчерпан.</b> Вернусь, когда он обновится.",
+    "rate_limited": "⏳ <b>Limite da assinatura atingido.</b> Volto quando renovar.",
     "logged_out": (
-        "🔑 <b>Сессии нужен повторный вход.</b> Админу: <code>dbrain login</code>."
+        "🔑 <b>A sessão precisa entrar de novo.</b> Admin: <code>dbrain login</code>."
     ),
-    "timeout": "⌛ <b>Превышено время ожидания ответа.</b> Попробуйте ещё раз.",
-    "error": "❌ <b>Ошибка сессии.</b> Попробуйте позже.",
+    "timeout": "⌛ <b>Tempo de resposta esgotado.</b> Tente de novo.",
+    "error": "❌ <b>Erro na sessão.</b> Tente mais tarde.",
 }
 
 
@@ -78,22 +78,22 @@ class ClaudeProcessor:
             return {"error": f"No daily file for {day}", "processed_entries": 0}
 
         skill_content = self._load_skill_content()
-        prompt = f"""Сегодня {day}. Выполни ежедневную обработку.
+        prompt = f"""Hoje é {day}. Faça o processamento diário.
 
 === SKILL INSTRUCTIONS ===
 {skill_content}
 === END SKILL ===
 
-ЯДРО ОБРАБОТКИ:
-1. Создай карточки из заметок дня по шаблону autograph
-   (.claude/skills/autograph/ — type, description-сниппет, tags, status)
-2. Свяжи карточки wiki-ссылками с хабами и соседями
-3. Сформируй саммари дня → обнови MEMORY.md / handoff.md по правилам скилла
+NÚCLEO DO PROCESSAMENTO:
+1. Crie cards a partir das notas do dia usando o template autograph
+   (.claude/skills/autograph/ — type, description-snippet, tags, status)
+2. Ligue os cards com wiki-links aos hubs e vizinhos
+3. Gere o resumo do dia → atualize MEMORY.md / handoff.md pelas regras da skill
 
 CRITICAL OUTPUT FORMAT:
 - Return ONLY raw HTML for Telegram (parse_mode=HTML)
 - NO markdown: no **, no ## , no ```, no tables
-- Start directly with 📊 <b>Обработка за {day}</b>
+- Start directly with 📊 <b>Processamento de {day}</b>
 - Allowed tags: <b>, <i>, <code>, <s>, <u>
 - If entries already processed, return status report in same HTML format"""
         return self._ask(prompt, wrap=True)

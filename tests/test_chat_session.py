@@ -35,7 +35,7 @@ def test_send_message_returns_reply_on_ok(tmp_path):
 def test_send_message_maps_rate_limited(tmp_path):
     m = _manager(tmp_path, AskResult("rate_limited"))
     reply = asyncio.run(m.send_message(1, "x"))
-    assert "Лимит" in reply
+    assert "Limite" in reply
 
 
 def test_reset_clears_live_session(tmp_path):

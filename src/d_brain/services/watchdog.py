@@ -140,13 +140,13 @@ class Watchdog:
         """One liveness tick. Returns the decision string."""
         if self._disk_free_fn() < self._min_disk:
             self._maybe_alert(
-                "disk_full", "🔴 Диск переполнен — dbrain не работает (dbrain repair)."
+                "disk_full", "🔴 Disco cheio — o dbrain parou (dbrain repair)."
             )
             self._write_status("disk_full")
             return "disk_full"
 
         if not self.session.is_healthy():
-            return self._recover("dead", "♻️ Мозг был мёртв — перезапустил.")
+            return self._recover("dead", "♻️ O cérebro estava morto — reiniciei.")
 
         state = self.session.current_state()
         if state == PaneState.RATE_LIMITED:
@@ -156,13 +156,13 @@ class Watchdog:
         if state == PaneState.LOGGED_OUT:
             self._maybe_alert(
                 "logged_out",
-                "🔑 Claude разлогинился — нужен повторный вход (dbrain login).",
+                "🔑 O Claude saiu da conta — precisa entrar de novo (dbrain login).",
             )
             self._write_status("logged_out")
             return "logged_out"
 
         if self._is_hung(state):
-            return self._recover("hung", "♻️ Мозг завис — перезапустил.")
+            return self._recover("hung", "♻️ O cérebro travou — reiniciei.")
 
         if state == PaneState.READY:
             self._inflight.unlink(missing_ok=True)  # clear any orphan marker

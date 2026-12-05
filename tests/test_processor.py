@@ -103,7 +103,7 @@ def test_process_daily_prompt_instructs_cards_and_summary(tmp_path):
     p.process_daily(day)
     prompt = sess.prompts[0].lower()
     assert "autograph" in prompt
-    assert "саммари" in prompt or "summary" in prompt
+    assert "resumo" in prompt or "summary" in prompt
 
 
 def test_daily_processing_is_tagged_as_maintenance(tmp_path):

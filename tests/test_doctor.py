@@ -38,7 +38,7 @@ def test_canary_logged_out_fails_with_reason():
     rep = Doctor(sess, checks=[]).run()
     canary = next(c for c in rep.checks if c.name == "canary")
     assert not canary.ok
-    assert "вход" in canary.detail.lower() or "log" in canary.detail.lower()
+    assert "entrar" in canary.detail.lower() or "log" in canary.detail.lower()
 
 
 def test_failing_local_check_makes_report_not_ok():

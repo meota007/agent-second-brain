@@ -240,13 +240,13 @@ def test_build_media_prompt_contract():
     assert "квартальный отчёт" in p
     assert "Ivan" in p
     # the brain must be told to actually open the file
-    assert "Read" in p or "прочитай" in p.lower() or "посмотри" in p.lower()
+    assert "Read" in p or "leia" in p.lower()
 
 
 def test_unsupported_content_reply_exists():
     from d_brain.bot.handlers.chat import UNSUPPORTED_REPLY
 
-    assert "голос" in UNSUPPORTED_REPLY or "voice" in UNSUPPORTED_REPLY.lower()
+    assert "áudio" in UNSUPPORTED_REPLY or "voice" in UNSUPPORTED_REPLY.lower()
 
 
 # ── blind-review fixes: collisions, albums, attribution, escaping ──────────
@@ -321,19 +321,27 @@ def test_album_items_flush_as_single_prompt(monkeypatch):
     assert "подпись" in prompt
 
 
-def test_text_during_maintenance_turn_gets_busy_reply(monkeypatch):
+def test_text_during_maintenance_turn_is_queued(tmp_path, monkeypatch):
     """A message while the nightly pipeline / doctor holds the session must
-    NOT be steered into the maintenance turn — the user gets a busy reply."""
+    NOT be steered into the maintenance turn — it is queued and answered
+    once the turn is over, so nothing is lost and the user needn't resend."""
     from d_brain.bot.handlers import chat
+    from d_brain.services.pending import PendingQueue
 
     class MaintenanceManager(SteerableManager):
         def is_steerable_turn(self) -> bool:
             return False
 
     mgr = MaintenanceManager(active=True)
+    queue = PendingQueue(tmp_path)
     monkeypatch.setattr(chat, "_get_manager", lambda: mgr)
+    monkeypatch.setattr(chat, "_get_pending", lambda: queue)
     bot = FakeBot()
     asyncio.run(chat._dispatch_text(bot, chat_id=10, user_id=1, text="пиши короче"))
     assert mgr.steered == []  # nothing injected into the pipeline turn
     assert mgr.sent == []  # and no new turn forced past the lock
-    assert bot.messages and "обслуживание" in bot.messages[0][1].lower()
+    assert len(queue) == 1
+    item = queue.peek()
+    assert item["text"] == "пиши короче" and item["chat_id"] == 10
+    assert bot.messages and "guardei" in bot.messages[0][1].lower()
+    assert "não precisa reenviar" in bot.messages[0][1].lower()

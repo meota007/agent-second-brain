@@ -32,13 +32,13 @@ def wrap_job_prompt(job_id: str, prompt: str, *, scheduled_for: str | None) -> s
     """Per-run envelope for the cron brain. The marker instruction is NOT
     duplicated here — ask(wrap=True) appends it."""
     return (
-        f"[CRON JOB {job_id}] Это плановый запуск по расписанию "
-        f"(scheduled_for: {scheduled_for}), не сообщение пользователя.\n\n"
+        f"[CRON JOB {job_id}] Esta é uma execução agendada "
+        f"(scheduled_for: {scheduled_for}), não uma mensagem do usuário.\n\n"
         f"{prompt}\n\n"
-        "Правила запуска: ответ уйдёт в Telegram — форматируй в HTML "
-        "(<b> <i> <code> <a>), без Markdown. Если доставлять нечего — начни "
-        f"ответ строкой {SILENT_MARKER}. В этом запуске ЗАПРЕЩЕНО создавать, "
-        "изменять или удалять cron-задания (никаких d_brain.cron add/remove)."
+        "Regras da execução: a resposta vai para o Telegram — formate em HTML "
+        "(<b> <i> <code> <a>), sem Markdown. Se não houver nada a entregar, comece "
+        f"a resposta com a linha {SILENT_MARKER}. Nesta execução é PROIBIDO criar, "
+        "alterar ou remover cron jobs (nada de d_brain.cron add/remove)."
     )
 
 
@@ -179,9 +179,9 @@ class CronRunner:
         )
         if disabled:
             await self.alert(
-                f"⛔ Cron job <code>{job.id}</code> отключён после "
-                f"{self.max_consecutive_errors} ошибок подряд "
-                f"(последняя: {res.status}). Включить: "
+                f"⛔ Cron job <code>{job.id}</code> desativado após "
+                f"{self.max_consecutive_errors} erros seguidos "
+                f"(último: {res.status}). Para ativar: "
                 f"<code>python -m d_brain.cron enable {job.id}</code>"
             )
 

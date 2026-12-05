@@ -19,15 +19,15 @@ router = Router(name="commands")
 async def cmd_start(message: Message) -> None:
     """Handle /start command."""
     await message.answer(
-        "<b>d-brain</b> — персональный ассистент\n\n"
-        "Просто пиши мне — я отвечу.\n"
-        "Голосовые, текст, фото, пересланные — всё принимаю.\n\n"
-        "<b>Команды:</b>\n"
-        "/new — новый чат\n"
-        "/compact — сжать контекст\n"
-        "/status — статус дня\n"
-        "/process — обработать записи\n"
-        "/help — справка",
+        "<b>d-brain</b> — assistente pessoal\n\n"
+        "Só me escrever — eu respondo.\n"
+        "Áudio, texto, foto, encaminhados — aceito tudo.\n\n"
+        "<b>Comandos:</b>\n"
+        "/new — novo chat\n"
+        "/compact — compactar o contexto\n"
+        "/status — status do dia\n"
+        "/process — processar as notas\n"
+        "/help — ajuda",
         reply_markup=get_main_keyboard(),
     )
 
@@ -36,15 +36,15 @@ async def cmd_start(message: Message) -> None:
 async def cmd_help(message: Message) -> None:
     """Handle /help command."""
     await message.answer(
-        "<b>d-brain — персональный ассистент</b>\n\n"
-        "Просто отправляй что угодно — Claude обработает и ответит.\n\n"
-        "🎤 Голосовое — транскрибирую и обработаю\n"
-        "💬 Текст — обработаю как есть\n\n"
-        "<b>Команды:</b>\n"
-        "/new — новый чат (сброс сессии)\n"
-        "/compact — сжать контекст сессии\n"
-        "/status — статус сегодняшнего дня\n"
-        "/process — обработать записи дня"
+        "<b>d-brain — assistente pessoal</b>\n\n"
+        "Mande o que quiser — o agente processa e responde.\n\n"
+        "🎤 Áudio — transcrevo e processo\n"
+        "💬 Texto — processo como está\n\n"
+        "<b>Comandos:</b>\n"
+        "/new — novo chat (zera a sessão)\n"
+        "/compact — compactar o contexto da sessão\n"
+        "/status — status de hoje\n"
+        "/process — processar as notas do dia"
     )
 
 
@@ -63,7 +63,7 @@ async def cmd_status(message: Message) -> None:
     content = storage.read_daily(today)
 
     if not content:
-        await message.answer(f"📅 <b>{today}</b>\n\nЗаписей пока нет.")
+        await message.answer(f"📅 <b>{today}</b>\n\nNenhuma nota ainda.")
         return
 
     lines = content.strip().split("\n")
@@ -80,17 +80,17 @@ async def cmd_status(message: Message) -> None:
     week_stats = ""
     stats = session.get_stats(user_id, days=7)
     if stats:
-        week_stats = "\n\n<b>За 7 дней:</b>"
+        week_stats = "\n\n<b>Nos últimos 7 dias:</b>"
         for entry_type, count in sorted(stats.items()):
             week_stats += f"\n• {entry_type}: {count}"
 
     await message.answer(
         f"📅 <b>{today}</b>\n\n"
-        f"Всего записей: <b>{total}</b>\n"
-        f"- 🎤 Голосовых: {voice_count}\n"
-        f"- 💬 Текстовых: {text_count}\n"
-        f"- 📷 Фото: {photo_count}\n"
-        f"- ↩️ Пересланных: {forward_count}"
+        f"Total de notas: <b>{total}</b>\n"
+        f"- 🎤 Áudios: {voice_count}\n"
+        f"- 💬 Textos: {text_count}\n"
+        f"- 📷 Fotos: {photo_count}\n"
+        f"- ↩️ Encaminhados: {forward_count}"
         f"{week_stats}"
     )
 
@@ -105,7 +105,7 @@ async def cmd_new(message: Message) -> None:
     manager = ChatSessionManager(settings.vault_path)
     manager.reset(message.from_user.id)
 
-    await message.answer("Новая сессия. Контекст очищен.")
+    await message.answer("Nova sessão. Contexto limpo.")
 
 
 @router.message(Command("compact"))
@@ -123,6 +123,6 @@ async def cmd_compact(message: Message) -> None:
     if summary and len(summary) > 500:
         summary_text = summary[:500] + "..."
     else:
-        summary_text = summary or "No summary."
+        summary_text = summary or "Sem resumo."
 
-    await message.answer(f"Контекст сжат.\n\n<i>{summary_text}</i>")
+    await message.answer(f"Contexto compactado.\n\n<i>{summary_text}</i>")

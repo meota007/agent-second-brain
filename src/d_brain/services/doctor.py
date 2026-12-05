@@ -37,7 +37,9 @@ class DoctorReport:
 
     def to_telegram(self) -> str:
         header = (
-            "🟢 <b>Осмотр пройден</b>" if self.ok else "🔴 <b>Осмотр: есть проблемы</b>"
+            "🟢 <b>Verificação concluída</b>"
+            if self.ok
+            else "🔴 <b>Verificação: há problemas</b>"
         )
         lines = [f"{'✅' if c.ok else '❌'} {c.name}: {c.detail}" for c in self.checks]
         return header + "\n" + "\n".join(lines)
@@ -62,11 +64,11 @@ class Doctor:
             request_id="maint-doctor",
         )
         if res.status == "logged_out":
-            return CheckResult("canary", False, "Claude разлогинился — нужен вход")
+            return CheckResult("canary", False, "Claude saiu da conta — precisa entrar")
         if res.status == "rate_limited":
-            return CheckResult("canary", False, "лимит подписки исчерпан")
+            return CheckResult("canary", False, "limite da assinatura atingido")
         if res.ok and self._canary_token in (res.reply or ""):
-            return CheckResult("canary", True, "сессия отвечает")
+            return CheckResult("canary", True, "sessão respondendo")
         return CheckResult("canary", False, res.detail or res.status)
 
     def run(self) -> DoctorReport:
@@ -87,7 +89,7 @@ class Doctor:
 def check_disk(runtime_dir: Path, min_bytes: int = 500_000_000) -> CheckResult:
     free = shutil.disk_usage(runtime_dir).free
     gb = free / 1_000_000_000
-    return CheckResult("disk", free >= min_bytes, f"{gb:.1f} GB свободно")
+    return CheckResult("disk", free >= min_bytes, f"{gb:.1f} GB livres")
 
 
 def check_claude_version(claude_bin: str | None = None) -> CheckResult:
@@ -118,7 +120,9 @@ def check_env(settings: Any) -> CheckResult:
         required["DEEPGRAM_API_KEY"] = getattr(settings, "deepgram_api_key", "")
     missing = [k for k, v in required.items() if not v]
     return CheckResult(
-        "env", not missing, "все ключи на месте" if not missing else f"нет: {missing}"
+        "env",
+        not missing,
+        "todas as chaves presentes" if not missing else f"faltando: {missing}",
     )
 
 
