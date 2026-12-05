@@ -86,7 +86,7 @@ class ClaudeProcessor:
 
 ЯДРО ОБРАБОТКИ:
 1. Создай карточки из заметок дня по шаблону autograph
-   (vault/.claude/skills/autograph/ — type, description-сниппет, tags, status)
+   (.claude/skills/autograph/ — type, description-сниппет, tags, status)
 2. Свяжи карточки wiki-ссылками с хабами и соседями
 3. Сформируй саммари дня → обнови MEMORY.md / handoff.md по правилам скилла
 

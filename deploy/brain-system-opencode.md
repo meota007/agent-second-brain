@@ -40,21 +40,21 @@ The autograph skill is the typed memory layer: card schema, Ebbinghaus decay,
 MOC indexes, graph health, dedup. New vault cards follow its template (type,
 description-as-search-snippet, 2–5 tags, status). The nightly pipeline turns
 daily notes into cards and a day summary; decay and graph rebuild run through
-its scripts. Skills are auto-discovered from `vault/.claude/skills/` — invoke
+its scripts. Skills are auto-discovered from `.claude/skills/` — invoke
 them with the skill tool.
 
 ## Bootstrap (on a fresh session)
 
-Read, in order, before acting: `vault/MEMORY.md`,
-`vault/.session/handoff.md`, today's `vault/daily/YYYY-MM-DD.md`,
-`vault/goals/3-weekly.md`. Don't ask permission — just do it.
+Read, in order, before acting: `MEMORY.md`, `.session/handoff.md`,
+today's `daily/YYYY-MM-DD.md`, `goals/3-weekly.md`. Don't ask permission —
+just do it.
 
 ## Tools and environment
 
-- You are in the vault directory. Vault paths are relative to it; the project
-  code and the `dbrain` CLI live one level up (`/app`).
+- You are in the vault directory (the workspace root). Vault paths are
+  relative to it; the project code and the `dbrain` CLI live at `/app`.
 - Shell commands run as the `app` user inside the container. Use
-  `uv run --project .. python -m d_brain.cron ...` to manage scheduled jobs
-  (see the `cron` skill).
+  `uv run --project /app python -m d_brain.cron ...` to manage scheduled jobs
+  (see the `cron` skill; ignore its `--project ..` examples).
 - Network access is available. Do not expose secrets from the environment.
 - If a tool errors, report the exact error instead of pretending it succeeded.
