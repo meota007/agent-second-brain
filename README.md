@@ -232,11 +232,14 @@ Este repositório é uma **cópia pública** do upstream, não um fork vinculado
    git log -p upstream/main..HEAD -- <arquivo>
    git log -p upstream/main -- <arquivo>
    ```
-6. Rode os testes:
+6. Rode a validação estática (mesma do CI upstream):
    ```bash
-   uv sync --dev
+   uv sync
+   uv run ruff check .
    uv run pytest -q
+   bash scripts/check-no-claude-p.sh
    ```
+   Esperado: lint sem erros, suíte verde e o guard confirmando que não há `claude -p` no hot path.
 7. Confira o diff contra o upstream; a superfície de customização deve continuar existindo:
    ```bash
    git diff --stat upstream/main..HEAD
@@ -253,16 +256,170 @@ Este repositório é uma **cópia pública** do upstream, não um fork vinculado
     - bot fazendo polling no Telegram (HTTP 409 em `getUpdates`);
     - um `ask` de teste ou um text/voice note funcionando.
 
-### Checklist antes do push
+### Validação completa (repo + imagem + deploy)
+
+Não faça o deploy se qualquer etapa falhar. Rode tudo na branch de sync antes do merge na `main`.
+
+#### 1. Repo e histórico
+
+```bash
+git status --short
+git fetch upstream --prune
+git rev-list --left-right --count HEAD...upstream/main
+git log --oneline upstream/main..HEAD
+git diff --check
+git diff --stat upstream/main..HEAD
+git ls-tree --name-only HEAD .github
+```
+
+Esperado:
+
+- `git status` vazio;
+- **0 atrás** do upstream no momento do deploy (a contagem da esquerda são os commits seus);
+- seus commits de customização listados;
+- `git diff --check` sem erros de whitespace;
+- diff restrito à superfície de customização (motor OpenCode, vault, STT, UI pt-BR, README);
+- `.github` vazio (CI removido).
+
+Confira que nenhum segredo/estado entrou no repo:
+
+```bash
+git ls-files | grep -E '(^|/)\.env$|secrets|\.token$' || echo "nenhum arquivo de segredo versionado"
+```
+
+Esperado: `nenhum arquivo de segredo versionado` (ou só placeholders documentados).
+
+#### 2. Marcadores de customização
+
+```bash
+set -e
+test -f src/d_brain/services/opencode_session.py
+test -f src/d_brain/services/opencode_parse.py
+test -f src/d_brain/services/pending.py
+test -f deploy/brain-system-opencode.md
+test -f deploy/opencode-workspace.md
+grep -q "class ElevenLabsTranscriber" src/d_brain/services/transcription.py
+grep -q "stt_provider" src/d_brain/config.py
+grep -q "parents\[3\]" src/d_brain/services/runtime.py
+grep -q "STT_PROVIDER" deploy/opencode-entrypoint.sh
+grep -q "pending" src/d_brain/bot/handlers/chat.py
+echo "CUSTOM_MARKERS_OK"
+```
+
+Esperado: `CUSTOM_MARKERS_OK`.
+
+Opcional: veja se sobrou string russa na UI do bot (a palavra de parada `стоп` é intencional):
+
+```bash
+grep -rnP '[\x{0400}-\x{04FF}]' src/d_brain/bot || true
+```
+
+#### 3. Lint, testes e guard
+
+```bash
+uv sync
+uv run ruff check .
+uv run pytest -q
+bash scripts/check-no-claude-p.sh
+```
+
+Esperado: lint limpo, suíte verde e guard ok. Se o upstream mudou dependências, atualize o lock (`uv lock`) e valide o build com `--frozen`.
+
+#### 4. Build da imagem
+
+```bash
+docker build -t agent-second-brain:test .
+docker run --rm --entrypoint sh agent-second-brain:test -c '
+  set -e
+  for f in src/d_brain/services/opencode_session.py src/d_brain/services/opencode_parse.py src/d_brain/services/pending.py deploy/brain-system-opencode.md deploy/opencode-workspace.md; do
+    test -f "$f"
+  done
+  grep -q "class ElevenLabsTranscriber" src/d_brain/services/transcription.py
+  grep -q "stt_provider" src/d_brain/config.py
+  grep -q "parents\[3\]" src/d_brain/services/runtime.py
+  grep -q "STT_PROVIDER" deploy/opencode-entrypoint.sh
+  echo IMAGE_OK
+'
+```
+
+Esperado: build sucesso e `IMAGE_OK`. O `Dockerfile` usa `uv sync --frozen --no-dev`; se o upstream mudou o `uv.lock`, o build falha de propósito até o lock ser integrado.
+
+#### 5. Deploy e smoke test
+
+1. Faça push da `main` e o **force rebuild** no Easypanel.
+2. Confirme que o **commit do deploy é o mesmo SHA do push** (não um anterior).
+3. Confirme deployment `done` e container `running`.
+4. Confirme o polling do Telegram: `getUpdates` deve retornar **HTTP 409** (prova de que o bot está pollando). Repita 3–4 vezes; um 200 isolado pode ser corrida entre long-polls.
+5. No terminal do container (ou script temporário), valide o runtime:
+
+```bash
+uv run --no-sync python -c "from d_brain.config import get_settings; s=get_settings(); print(s.agent_engine, s.stt_provider, s.stt_language, s.opencode_model)"
+# esperado: opencode deepgram pt opencode-go/...
+
+uv run --no-sync python -c "from d_brain.config import get_settings; from d_brain.services.runtime import get_session; r=get_session(get_settings()).ask('Responda apenas: ok', timeout=180); print(r.status, r.reply)"
+# esperado: ok 'ok'
+```
+
+6. Teste de escrita no vault:
+
+```bash
+V=$(uv run --no-sync python -c "from d_brain.config import get_settings; print(get_settings().vault_path)")
+test -w "$V"
+touch "$V/projects/.write-test" && rm "$V/projects/.write-test"
+test -f "$V/daily/$(date +%F).md"
+echo "VAULT_OK $V"
+```
+
+7. Teste real: mande um texto e um voice note; confira a entrada no `daily/` (`[text]`/`[voice]`) e a resposta no Telegram.
+
+#### 6. Matriz de validação
+
+| Área | Como validar | Esperado |
+| --- | --- | --- |
+| Repo limpo | `git status --short` | vazio |
+| Upstream | `git rev-list --left-right --count HEAD...upstream/main` | `<n> 0` antes do deploy |
+| Custom files | bloco `test -f ...` acima | todos OK |
+| Lint | `uv run ruff check .` | sem erros |
+| Testes | `uv run pytest -q` | suíte verde |
+| Guard | `bash scripts/check-no-claude-p.sh` | ok |
+| CI removido | `git ls-tree HEAD .github` | vazio |
+| Imagem | `docker build ...` | sucesso |
+| Imagem markers | `docker run ...` | `IMAGE_OK` |
+| Deploy commit | painel do Easypanel | hash = push |
+| Container | painel do Easypanel | `running` |
+| Polling | `getUpdates` | HTTP 409 |
+| Engine/STT | settings no container | `opencode ... pt ...` |
+| Ask | `ask('Responda apenas: ok')` | `ok 'ok'` |
+| Vault | write test | `VAULT_OK` |
+
+### Checklist de conclusão (repo + imagem + deploy)
 
 - [ ] `AGENT_ENGINE=opencode` ainda sobe `OpenCodeSession` e o caminho Claude continua intacto.
 - [ ] O fallback de persona para vault customizado em `runtime.py` continua.
 - [ ] `STT_PROVIDER`/`STT_LANGUAGE` e a factory Deepgram/ElevenLabs continuam; sem `language="ru"` fixo.
 - [ ] A UI pt-BR e a fila durável (`pending.py`, handlers, formatters, keyboards) continuam.
 - [ ] `deploy/opencode-entrypoint.sh` continua checando a chave do provider selecionado.
-- [ ] Testes passam e a imagem builda.
+- [ ] Lint, testes e guard passam; a imagem builda e os marcadores da imagem passam.
 - [ ] Nenhum segredo, `.env`, vault ou estado (`~/.dbrain`, `~/.local/share/opencode`) entrou no diff.
 - [ ] O `.github/workflows/test.yml` continua removido (ou o token foi reautorizado com `workflow`).
+- [ ] O commit do deploy no Easypanel é o mesmo SHA do push.
+- [ ] Deployment `done`, container `running`, bot em polling (HTTP 409).
+- [ ] Settings do container: engine/STT/idioma/modelo corretos; `ask('Responda apenas: ok')` retorna `ok 'ok'`.
+- [ ] Teste de escrita no vault (`VAULT_OK`) e `daily/` do dia atualizado.
+- [ ] A seção "Manutenção deste fork" do README foi preservada.
+
+### Orientações gerais
+
+- Atualize sempre em uma branch de sync; **nunca** faça `git push --force` na `main`.
+- Não use `gh repo sync`: este repositório não é um fork vinculado pelo GitHub.
+- Não faça merge automático sem revisão: os conflitos no motor OpenCode, STT e UI pt-BR são esperados.
+- Prefira manter o comportamento novo do upstream e reaplicar hooks pequenos; se um hook puder virar configuração, melhor.
+- Isole código novo em módulos próprios (`opencode_*`, `pending.py`) e minimize edições em arquivos do upstream.
+- Se o upstream mudar dependências, rode `uv lock` e valide `uv sync --frozen --no-dev` (é o que o Dockerfile usa).
+- Se o upstream mudar Python/Node, ajuste o `Dockerfile` e valide o build.
+- Se o upstream reintroduzir `.github/workflows`, mantenha a remoção ou reautorize `gh` com `-s workflow`; sem isso o push é recusado.
+- Não commite `.env`, tokens, o vault, `~/.dbrain` ou `~/.local/share/opencode`.
+- Se o conflito for no README, preserve esta seção e o restante do upstream.
 
 ### Se o upstream mexer nos mesmos arquivos
 
