@@ -174,6 +174,118 @@ cd agent-second-brain && git pull && bash upgrade.sh
 
 If a migration ever goes sideways, run `claude` in the project directory and call the **migrate-doctor** skill — it diagnoses the install layout (v1/v2/v3), backs up, and repairs interactively.
 
+## Manutenção deste fork (pt-BR)
+
+> Esta seção é específica do fork `meota007/agent-second-brain`. O restante do README vem do upstream `smixs/agent-second-brain`.
+
+Este repositório é uma **cópia pública** do upstream, não um fork vinculado pelo GitHub (`isFork=false`). O deploy no Easypanel usa `origin/main` + `Dockerfile`. O vault e os segredos **não** estão no repositório.
+
+### O que é customização e não pode ser perdida
+
+- **Motor OpenCode:** `AGENT_ENGINE=opencode`, `src/d_brain/services/opencode_session.py`, `opencode_parse.py`, a persona `deploy/brain-system-opencode.md`, as regras `deploy/opencode-workspace.md` e o switch em `runtime.py`. O caminho Claude/upstream deve continuar sendo o default quando `AGENT_ENGINE=claude`.
+- **Vault custom/bind mount:** seed com `cp -an`, limpeza de `session.id` (main e cron) quando `VAULT_PATH` muda e fallback da persona para o package root quando o vault está fora da árvore do projeto (`runtime.py`).
+- **STT:** `STT_PROVIDER=deepgram|elevenlabs`, `STT_LANGUAGE`, `ElevenLabsTranscriber` e a factory em `transcription.py`. O Deepgram não pode voltar a ter `language="ru"` fixo.
+- **Imagem/entrypoint:** `Dockerfile` com Node + `opencode-ai`; `deploy/opencode-entrypoint.sh` com checagem do provider de STT, config do OpenCode, seed do vault e `uv run --no-sync`.
+- **ENV do fork:** `AGENT_ENGINE=opencode`, `OPENCODE_MODEL`, `STT_PROVIDER`, `STT_LANGUAGE`, `DEEPGRAM_API_KEY`/`ELEVENLABS_API_KEY`, `ELEVENLABS_STT_MODEL`. As chaves ficam no Easypanel/secrets, nunca no repositório.
+- **CI:** `.github/workflows/test.yml` foi removido de propósito (o token não tinha escopo `workflow`). Se for restaurar, rode `gh auth refresh -s workflow` ou use um PAT com esse escopo.
+- **Testes próprios:** `tests/test_opencode_parse.py`, `tests/test_transcription.py`, `tests/test_runtime.py` (o teste do vault customizado).
+
+### Arquivos que costumam conflitar
+
+- `src/d_brain/services/runtime.py` — switch de engine + project root fallback.
+- `src/d_brain/config.py` — campos de engine/STT.
+- `src/d_brain/bot/handlers/chat.py` — factory do transcriber.
+- `src/d_brain/services/transcription.py` — Deepgram com idioma configurável + ElevenLabs.
+- `src/d_brain/services/doctor.py` — checagem do ENV por provider.
+- `Dockerfile`, `deploy/opencode-entrypoint.sh`, `.env.example`, esta seção do README.
+- Upstream que pode afetar o fork: `processor.py`, `claude_session.py`, `tmux_parse.py`, `cron_*`, prompts fixos (alguns em russo) e testes.
+
+### Passo a passo para atualizar
+
+1. Garanta os remotes (uma vez):
+   ```bash
+   git remote -v
+   git remote add upstream https://github.com/smixs/agent-second-brain.git  # só se faltar
+   ```
+2. Busque o upstream:
+   ```bash
+   git fetch upstream --prune
+   git fetch --tags upstream
+   ```
+3. Crie uma branch de sincronização a partir da `main`:
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   git switch -c sync/upstream-$(date +%F) main   # Git Bash/Linux
+   ```
+4. Faça o merge (preferível a rebase, para preservar o histórico):
+   ```bash
+   git merge upstream/main
+   # ou, para uma release estável:
+   # git merge upstream/<tag>
+   ```
+5. Resolva os conflitos **preservando os invariantes acima**. Não aceite `--theirs`/`--ours` no automático; entenda os dois lados:
+   ```bash
+   git log -p upstream/main..HEAD -- <arquivo>
+   git log -p upstream/main -- <arquivo>
+   ```
+6. Rode os testes:
+   ```bash
+   uv sync --dev
+   uv run pytest -q
+   ```
+7. Confira o diff contra o upstream; a superfície de customização deve continuar existindo:
+   ```bash
+   git diff --stat upstream/main..HEAD
+   ```
+8. Faça um build/smoke test da imagem e, se possível, um deploy de teste. No Easypanel, o deploy real é com **force rebuild** do serviço que usa `origin/main` + `Dockerfile`.
+9. Publique:
+   ```bash
+   git switch main
+   git merge --ff-only sync/upstream-$(date +%F)
+   git push origin main
+   ```
+10. No Easypanel, faça o redeploy com force rebuild e confira:
+    - container `running`;
+    - bot fazendo polling no Telegram (HTTP 409 em `getUpdates`);
+    - um `ask` de teste ou um text/voice note funcionando.
+
+### Checklist antes do push
+
+- [ ] `AGENT_ENGINE=opencode` ainda sobe `OpenCodeSession` e o caminho Claude continua intacto.
+- [ ] O fallback de persona para vault customizado em `runtime.py` continua.
+- [ ] `STT_PROVIDER`/`STT_LANGUAGE` e a factory Deepgram/ElevenLabs continuam; sem `language="ru"` fixo.
+- [ ] `deploy/opencode-entrypoint.sh` continua checando a chave do provider selecionado.
+- [ ] Testes passam e a imagem builda.
+- [ ] Nenhum segredo, `.env`, vault ou estado (`~/.dbrain`, `~/.local/share/opencode`) entrou no diff.
+- [ ] O `.github/workflows/test.yml` continua removido (ou o token foi reautorizado com `workflow`).
+
+### Se o upstream mexer nos mesmos arquivos
+
+- Prefira **manter o comportamento novo do upstream** e reaplicar nossos hooks pequenos; se der, transforme o hook em configuração.
+- Mantenha código novo em módulos próprios (`opencode_*`) para reduzir edições em arquivos upstream.
+- Se o upstream remover/renomear algo que o fork usa (ex.: `ClaudeSession`), crie uma camada de compatibilidade; não apague o caminho OpenCode.
+- Se um conflito for no README, preserve esta seção e o restante do upstream.
+
+### Rollback
+
+```bash
+git revert <sha-do-merge>        # ou volte para o commit anterior
+git push origin main
+```
+
+Depois, redeploy no Easypanel. O vault e os volumes de estado não são tocados por um rollback de código.
+
+### Estado de referência
+
+- Base upstream no momento em que esta seção foi escrita: `7828ed6`.
+- Para ver a divergência atual (quantos commits o fork tem à frente/atrás):
+  ```bash
+  git rev-list --left-right --count HEAD...upstream/main
+  ```
+
+> Não use `gh repo sync`: este repositório não é um fork vinculado pelo GitHub. A atualização é feita pelo remote `upstream` acima.
+
 ## Vault structure
 
 ```
