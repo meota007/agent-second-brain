@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from d_brain.services.claude_session import DEFAULT_TIMEOUT, AskResult, ClaudeSession
+from d_brain.services.claude_session import DEFAULT_TIMEOUT, AskResult
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +28,12 @@ _STATUS_MESSAGES = {
 
 
 class ClaudeProcessor:
-    """Builds prompts and runs them through the shared ClaudeSession."""
+    """Builds prompts and runs them through the shared brain session."""
 
     def __init__(
         self,
         vault_path: Path,
-        session: ClaudeSession | None = None,
+        session: Any | None = None,
     ) -> None:
         self.vault_path = Path(vault_path)
         self.session = session

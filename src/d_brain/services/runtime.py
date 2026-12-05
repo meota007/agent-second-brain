@@ -1,10 +1,12 @@
-"""Process-wide singletons for the shared Claude session.
+"""Process-wide singletons for the shared brain session.
 
 The bot, the daily pipeline and the watchdog must all talk to ONE persistent
-session. This module builds it lazily from Settings and hands the same
-instance to every caller. An asyncio lock serializes ask() calls within the
-bot process (the cross-process flock in ClaudeSession is the real mutex; this
-just avoids piling up blocked worker threads).
+session. This module builds it lazily from Settings — ClaudeSession (tmux +
+Claude Code) or OpenCodeSession (`opencode run`) depending on
+AGENT_ENGINE — and hands the same instance to every caller. An asyncio lock
+serializes ask() calls within the bot process (the cross-process flock in the
+session class is the real mutex; this just avoids piling up blocked worker
+threads).
 """
 
 import asyncio
@@ -13,10 +15,13 @@ from pathlib import Path
 
 from d_brain.config import Settings
 from d_brain.services.claude_session import ClaudeSession
+from d_brain.services.opencode_session import OpenCodeSession
 from d_brain.services.processor import ClaudeProcessor
 
-_session: ClaudeSession | None = None
-_cron_session: ClaudeSession | None = None
+Session = ClaudeSession | OpenCodeSession
+
+_session: Session | None = None
+_cron_session: Session | None = None
 _processor: ClaudeProcessor | None = None
 _ask_lock = asyncio.Lock()
 
@@ -45,8 +50,28 @@ def _persisted_name(settings: Settings) -> str:
 
 def _build_session(
     settings: Settings, *, session_name: str, runtime_dir: Path
-) -> ClaudeSession:
+) -> Session:
     project_root = settings.vault_path.parent
+    if settings.agent_engine == "opencode":
+        persona = project_root / "deploy" / "brain-system-opencode.md"
+        # Same boot assertion as the Claude engine: an OpenCode brain without
+        # its persona would silently run as a vanilla coding agent.
+        if (
+            not persona.exists()
+            or "# d-brain session contract" not in persona.read_text()
+        ):
+            raise RuntimeError(
+                f"persona file missing or invalid: {persona} — "
+                "refusing to start a personality-less brain"
+            )
+        return OpenCodeSession(
+            session_name=session_name,
+            work_dir=settings.vault_path,
+            runtime_dir=runtime_dir,
+            model=settings.opencode_model or None,
+            binary=settings.opencode_bin,
+        )
+
     mcp = project_root / "mcp-config.json"
     brain_prompt = project_root / "deploy" / "brain-system.md"
     # Boot assertion: without the persona file the brain would silently start
@@ -69,8 +94,8 @@ def _build_session(
     )
 
 
-def get_session(settings: Settings) -> ClaudeSession:
-    """Return the shared interactive ClaudeSession singleton."""
+def get_session(settings: Settings) -> Session:
+    """Return the shared brain session singleton."""
     global _session
     if _session is None:
         _session = _build_session(
@@ -81,8 +106,8 @@ def get_session(settings: Settings) -> ClaudeSession:
     return _session
 
 
-def get_cron_session(settings: Settings) -> ClaudeSession:
-    """Return the cron brain — a second, isolated ClaudeSession.
+def get_cron_session(settings: Settings) -> Session:
+    """Return the cron brain — a second, isolated session.
 
     Same persona and vault as the main brain, but its own tmux session and
     its own runtime dir (pane.lock / pane.log / ready), so scheduled jobs

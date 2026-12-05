@@ -30,7 +30,21 @@ class Settings(BaseSettings):
         description="Whether to allow access to all users (security risk!)",
     )
 
-    # ── persistent tmux session ──────────────────────────────────────
+    # ── agent engine ─────────────────────────────────────────────────
+    agent_engine: str = Field(
+        default="claude",
+        description="Agent engine driving replies: 'claude' or 'opencode'",
+    )
+    opencode_bin: str = Field(
+        default="opencode",
+        description="opencode CLI executable (engine=opencode)",
+    )
+    opencode_model: str = Field(
+        default="opencode-go/deepseek-v4.1-flash",
+        description="provider/model passed to `opencode run -m` (engine=opencode)",
+    )
+
+    # ── persistent session ───────────────────────────────────────────
     runtime_dir: Path = Field(
         default_factory=lambda: Path.home() / ".dbrain",
         description="Runtime dir for locks, pane.log, ready/inflight flags",
