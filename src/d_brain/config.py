@@ -16,7 +16,24 @@ class Settings(BaseSettings):
     )
 
     telegram_bot_token: str = Field(description="Telegram Bot API token")
-    deepgram_api_key: str = Field(description="Deepgram API key for transcription")
+    deepgram_api_key: str = Field(
+        default="", description="Deepgram API key (STT_PROVIDER=deepgram)"
+    )
+    stt_provider: str = Field(
+        default="deepgram",
+        description="Speech-to-text provider: 'deepgram' or 'elevenlabs'",
+    )
+    stt_language: str = Field(
+        default="pt",
+        description="ISO language code for transcription (e.g. 'pt', 'en', 'ru')",
+    )
+    elevenlabs_api_key: str = Field(
+        default="", description="ElevenLabs API key (STT_PROVIDER=elevenlabs)"
+    )
+    elevenlabs_stt_model: str = Field(
+        default="scribe_v3",
+        description="ElevenLabs speech-to-text model id (scribe_v3, scribe_v2)",
+    )
     vault_path: Path = Field(
         default=Path("./vault"),
         description="Path to Obsidian vault directory",

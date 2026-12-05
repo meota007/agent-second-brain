@@ -108,14 +108,15 @@ def check_claude_version(claude_bin: str | None = None) -> CheckResult:
 
 
 def check_env(settings: Any) -> CheckResult:
-    missing = [
-        k
-        for k, v in {
-            "TELEGRAM_BOT_TOKEN": settings.telegram_bot_token,
-            "DEEPGRAM_API_KEY": settings.deepgram_api_key,
-        }.items()
-        if not v
-    ]
+    provider = (
+        getattr(settings, "stt_provider", "deepgram") or "deepgram"
+    ).lower()
+    required = {"TELEGRAM_BOT_TOKEN": settings.telegram_bot_token}
+    if provider == "elevenlabs":
+        required["ELEVENLABS_API_KEY"] = getattr(settings, "elevenlabs_api_key", "")
+    else:
+        required["DEEPGRAM_API_KEY"] = getattr(settings, "deepgram_api_key", "")
+    missing = [k for k, v in required.items() if not v]
     return CheckResult(
         "env", not missing, "все ключи на месте" if not missing else f"нет: {missing}"
     )

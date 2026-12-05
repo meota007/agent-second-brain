@@ -93,9 +93,24 @@ os.replace(tmp, path)
 PY
 fi
 
-if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${DEEPGRAM_API_KEY:-}" ]; then
-  echo "agent-second-brain: TELEGRAM_BOT_TOKEN and/or DEEPGRAM_API_KEY are empty."
-  echo "Fill them in Easypanel > this service > Environment, then restart."
+STT_PROVIDER="${STT_PROVIDER:-deepgram}"
+missing=""
+[ -n "${TELEGRAM_BOT_TOKEN:-}" ] || missing="TELEGRAM_BOT_TOKEN"
+case "$STT_PROVIDER" in
+  elevenlabs)
+    [ -n "${ELEVENLABS_API_KEY:-}" ] || missing="${missing:+$missing, }ELEVENLABS_API_KEY"
+    ;;
+  deepgram)
+    [ -n "${DEEPGRAM_API_KEY:-}" ] || missing="${missing:+$missing, }DEEPGRAM_API_KEY"
+    ;;
+  *)
+    missing="${missing:+$missing, }STT_PROVIDER=$STT_PROVIDER"
+    ;;
+esac
+
+if [ -n "$missing" ]; then
+  echo "agent-second-brain: missing $missing (STT_PROVIDER=$STT_PROVIDER)."
+  echo "Fill the missing values in Easypanel > this service > Environment, then restart."
   echo "OpenCode login (once; alternative to OPENCODE_GO_API_KEY):"
   echo "  opencode auth login"
   echo "Container kept alive for configuration."

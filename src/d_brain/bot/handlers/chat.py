@@ -21,7 +21,7 @@ from d_brain.config import get_settings
 from d_brain.services.chat_session import ChatSessionManager
 from d_brain.services.session import SessionStore
 from d_brain.services.storage import VaultStorage
-from d_brain.services.transcription import DeepgramTranscriber
+from d_brain.services.transcription import create_transcriber
 
 router = Router(name="chat")
 logger = logging.getLogger(__name__)
@@ -284,9 +284,9 @@ async def handle_chat_voice(message: Message, bot: Bot) -> None:
 
     settings = get_settings()
     storage = VaultStorage(settings.vault_path)
-    transcriber = DeepgramTranscriber(settings.deepgram_api_key)
 
     try:
+        transcriber = create_transcriber(settings)
         file = await bot.get_file(message.voice.file_id)
         if not file.file_path:
             await message.answer("Failed to download voice")
