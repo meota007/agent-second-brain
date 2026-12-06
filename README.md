@@ -428,6 +428,14 @@ echo "VAULT_OK $V"
 - Se o upstream remover/renomear algo que o fork usa (ex.: `ClaudeSession`), crie uma camada de compatibilidade; não apague o caminho OpenCode.
 - Se um conflito for no README, preserve esta seção e o restante do upstream.
 
+### Ressalvas importantes
+
+- **Conflito conceitual:** se o upstream mudar o comportamento de um arquivo customizado de forma que não seja um merge mecânico — por exemplo, remover/renomear `ClaudeSession`, mudar o contrato da persona, mudar o seed do vault ou a assinatura do engine — **pare e peça decisão**. Não aceite `ours`/`theirs` no automático.
+- **Dados:** a atualização de código não deve tocar o vault nem os volumes de estado. O vault é bind mount e não está no repo; o seed do entrypoint só roda quando `MEMORY.md` está ausente. Se um conflito mexer em `VAULT_PATH`, seed ou caminhos do vault, trate como mudança de dados e revise antes.
+- **Backup:** antes de uma atualização grande, faça backup/snapshot do vault e dos volumes `brain-opencode`/`brain-dbrain`. O processo não apaga por padrão, mas uma mudança de schema/entrypoint pode.
+- **Deploy:** o force rebuild usa o ENV atual; não é necessário reconfigurar chaves. Se o upstream renomear variáveis, ajuste o ENV e o `.env.example`.
+- **Gate:** não faça deploy se lint, testes, guard, build, `ask` ou escrita no vault falharem. O README é o gate; se algo falhar, pare e reporte.
+
 ### Rollback
 
 ```bash
